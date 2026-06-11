@@ -1,0 +1,16 @@
+{
+  "name": "coreguard-backend",
+  "version": "1.0.0",
+  "description": "违规应用治理协同工作台 - 后端服务",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "init-db": "node initDb.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

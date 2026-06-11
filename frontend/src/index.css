@@ -1,0 +1,100 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  background-color: #f0f2f5;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app-logo {
+  float: left;
+  width: 200px;
+  height: 32px;
+  margin: 16px 24px 16px 0;
+  color: white;
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 32px;
+}
+
+.app-header {
+  background: #001529;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+}
+
+.app-content {
+  padding: 24px;
+  min-height: calc(100vh - 64px - 70px);
+}
+
+.app-footer {
+  text-align: center;
+  background: #f0f2f5;
+}
+
+.stat-card {
+  text-align: center;
+  padding: 20px;
+  border-radius: 8px;
+}
+
+.stat-card .stat-number {
+  font-size: 32px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.stat-card .stat-label {
+  color: #666;
+  font-size: 14px;
+}
+
+.app-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1890ff, #722ed1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: bold;
+  font-size: 18px;
+}
+
+.status-tag {
+  font-size: 12px;
+}
+
+.task-item {
+  padding: 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.task-item:last-child {
+  border-bottom: none;
+}
+
+.progress-bar {
+  margin-top: 8px;
+}
+
+.violation-item {
+  padding: 12px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.violation-item:last-child {
+  border-bottom: none;
+}
