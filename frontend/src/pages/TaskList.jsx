@@ -1,7 +1,23 @@
 import React, { useState, useEffect } from "react";
-import { Table, Tag, Select, Button, Space, Card, Tabs } from "antd";
+import {
+  Table,
+  Tag,
+  Select,
+  Button,
+  Space,
+  Card,
+  Tabs,
+  Tooltip,
+  Progress,
+} from "antd";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { getTasks, getUsers } from "../api";
+import {
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  TrophyOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 
 const { Option } = Select;
 const { TabPane } = Tabs;
@@ -77,6 +93,28 @@ const TaskList = () => {
     return texts[status] || status;
   };
 
+  const getLevelColor = (level) => {
+    const colors = {
+      green: "#52c41a",
+      yellow: "#faad14",
+      red: "#f5222d",
+    };
+    return colors[level] || "#999";
+  };
+
+  const getLevelLabel = (level) => {
+    const labels = { green: "绿牌", yellow: "黄牌", red: "红牌" };
+    return labels[level] || level;
+  };
+
+  const getSignoffProgress = (task) => {
+    if (!task.review_signoff_required) return null;
+    let signed = 0;
+    if (task.reviewer1_id) signed++;
+    if (task.reviewer2_id) signed++;
+    return { signed, total: 2 };
+  };
+
   const columns = [
     {
       title: "任务名称",
@@ -90,6 +128,89 @@ const TaskList = () => {
     { title: "应用", dataIndex: "app_name", key: "app_name", width: 150 },
     { title: "厂商", dataIndex: "vendor", key: "vendor", width: 120 },
     {
+      title: "创建时档位",
+      dataIndex: "credit_level_when_created",
+      key: "credit_level_when_created",
+      width: 100,
+      render: (val, record) => {
+        if (!val) return "-";
+        return (
+          <Tag
+            color={
+              val === "green"
+                ? "success"
+                : val === "yellow"
+                  ? "warning"
+                  : "error"
+            }
+            style={{ margin: 0 }}
+          >
+            <TrophyOutlined style={{ marginRight: 4 }} />
+            {getLevelLabel(val)}
+          </Tag>
+        );
+      },
+    },
+    {
+      title: "管控规则",
+      key: "rules",
+      width: 150,
+      render: (_, record) => (
+        <Space direction="vertical" size={0} style={{ fontSize: 12 }}>
+          {record.deadline_adjusted_days < 0 ? (
+            <Tooltip
+              title={`截止时间缩短 ${Math.abs(record.deadline_adjusted_days)} 天`}
+            >
+              <span style={{ color: "#f5222d" }}>
+                <ClockCircleOutlined style={{ marginRight: 4 }} />
+                截止缩短 {Math.abs(record.deadline_adjusted_days)}天
+              </span>
+            </Tooltip>
+          ) : (
+            <span style={{ color: "#52c41a" }}>
+              <ClockCircleOutlined style={{ marginRight: 4 }} />
+              常规截止
+            </span>
+          )}
+          {record.review_signoff_required ? (
+            <Tooltip title="需要双人会签通过">
+              <span style={{ color: "#f5222d" }}>
+                <CheckCircleOutlined style={{ marginRight: 4 }} />
+                双人会签
+              </span>
+            </Tooltip>
+          ) : (
+            <span style={{ color: "#52c41a" }}>
+              <CheckCircleOutlined style={{ marginRight: 4 }} />
+              单人复查
+            </span>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: "会签进度",
+      key: "signoff",
+      width: 140,
+      render: (_, record) => {
+        const progress = getSignoffProgress(record);
+        if (!progress) return <span style={{ color: "#999" }}>无需会签</span>;
+        return (
+          <Space>
+            <Progress
+              percent={(progress.signed / progress.total) * 100}
+              size="small"
+              style={{ width: 60 }}
+              showInfo={false}
+            />
+            <span>
+              {progress.signed}/{progress.total} 人
+            </span>
+          </Space>
+        );
+      },
+    },
+    {
       title: "对接人",
       dataIndex: "assignee_name",
       key: "assignee_name",
@@ -100,9 +221,19 @@ const TaskList = () => {
       dataIndex: "status",
       key: "status",
       width: 100,
-      render: (status) => (
-        <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
-      ),
+      render: (status, record) => {
+        const progress = getSignoffProgress(record);
+        return (
+          <Space direction="vertical" size={0}>
+            <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
+            {progress && progress.signed === 1 && status === "submitted" && (
+              <span style={{ fontSize: 11, color: "#faad14" }}>
+                等待第二人会签
+              </span>
+            )}
+          </Space>
+        );
+      },
     },
     { title: "截止时间", dataIndex: "deadline", key: "deadline", width: 180 },
     {
@@ -163,8 +294,11 @@ const TaskList = () => {
                 </Option>
               ))}
             </Select>
-            <Button type="primary" onClick={() => navigate("/apps")}>
-              去应用列表创建任务
+            <Button onClick={() => navigate("/vendor-workbench")}>
+              打开对接人工作台
+            </Button>
+            <Button type="primary" onClick={() => navigate("/tasks/batch")}>
+              批量创建任务
             </Button>
           </Space>
         </div>
@@ -186,6 +320,7 @@ const TaskList = () => {
             showTotal: (total) => `共 ${total} 个任务`,
           }}
           onChange={handleTableChange}
+          scroll={{ x: 1400 }}
         />
       </Card>
     </div>

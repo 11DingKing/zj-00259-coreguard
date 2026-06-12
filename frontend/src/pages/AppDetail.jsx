@@ -15,6 +15,9 @@ import {
   Descriptions,
   message,
   Timeline,
+  Tooltip,
+  Alert,
+  Avatar,
 } from "antd";
 import {
   ArrowLeftOutlined,
@@ -22,6 +25,8 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   ClockCircleOutlined,
+  TrophyOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import { useParams, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -31,6 +36,7 @@ import {
   submitTask,
   reviewTask,
   getUsers,
+  getVendorCreditLevel,
 } from "../api";
 
 const { TextArea } = Input;
@@ -47,6 +53,7 @@ const AppDetail = () => {
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [vendorUsers, setVendorUsers] = useState([]);
+  const [vendorCreditInfo, setVendorCreditInfo] = useState(null);
   const [createForm] = Form.useForm();
   const [submitForm] = Form.useForm();
   const [reviewForm] = Form.useForm();
@@ -178,12 +185,18 @@ const AppDetail = () => {
   const handleReviewTask = async () => {
     try {
       const values = await reviewForm.validateFields();
-      await reviewTask(selectedTask.id, {
+      const result = await reviewTask(selectedTask.id, {
         status: reviewResult,
         review_comment: values.review_comment,
         reviewer_id: 1,
       });
-      message.success(reviewResult === "passed" ? "复查通过" : "已打回");
+      if (result.signoff_status === "first_review_done") {
+        message.info(
+          result.message || "第一位复查人已签审，等待第二位复查人会签",
+        );
+      } else {
+        message.success(reviewResult === "passed" ? "复查通过" : "已打回");
+      }
       setReviewModalVisible(false);
       reviewForm.resetFields();
       setSelectedTask(null);
@@ -191,7 +204,7 @@ const AppDetail = () => {
     } catch (err) {
       if (err.errorFields) return;
       console.error("复查失败", err);
-      message.error("复查失败");
+      message.error(err.response?.data?.error || "复查失败");
     }
   };
 
@@ -210,6 +223,31 @@ const AppDetail = () => {
       review_comment: task.review_comment || "",
     });
     setReviewModalVisible(true);
+  };
+
+  const getLevelLabel = (level) => {
+    const labels = { green: "绿牌", yellow: "黄牌", red: "红牌" };
+    return labels[level] || level;
+  };
+
+  const getSignoffProgress = (task) => {
+    if (!task.review_signoff_required) return null;
+    let signed = 0;
+    if (task.reviewer1_id) signed++;
+    if (task.reviewer2_id) signed++;
+    return { signed, total: 2 };
+  };
+
+  const openCreateModal = async () => {
+    if (app?.vendor) {
+      try {
+        const creditInfo = await getVendorCreditLevel(app.vendor);
+        setVendorCreditInfo(creditInfo);
+      } catch (err) {
+        console.error("获取厂商信用信息失败", err);
+      }
+    }
+    setCreateModalVisible(true);
   };
 
   const getProgress = () => {
@@ -267,7 +305,7 @@ const AppDetail = () => {
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
-                onClick={() => setCreateModalVisible(true)}
+                onClick={openCreateModal}
               >
                 新建整改任务
               </Button>
@@ -276,103 +314,235 @@ const AppDetail = () => {
               loading={loading}
               itemLayout="vertical"
               dataSource={app.tasks || []}
-              renderItem={(task) => (
-                <List.Item key={task.id}>
-                  <Card size="small">
-                    <List.Item.Meta
-                      title={
-                        <Space>
-                          <span style={{ fontWeight: 500 }}>{task.title}</span>
-                          <Tag color={getStatusColor(task.status)}>
-                            {getStatusText(task.status)}
-                          </Tag>
-                        </Space>
-                      }
-                      description={
-                        <Space
-                          direction="vertical"
-                          size="small"
-                          style={{ width: "100%" }}
-                        >
-                          <div>
-                            <span style={{ color: "#999" }}>整改项：</span>
-                            <ul style={{ margin: "4px 0 0 20px" }}>
-                              {task.items?.map((item, idx) => (
-                                <li key={idx}>{item}</li>
-                              ))}
-                            </ul>
-                          </div>
-                          <div>
-                            <span style={{ color: "#999" }}>对接人：</span>
-                            {task.assignee_name || "-"}
-                          </div>
-                          <div>
-                            <span style={{ color: "#999" }}>截止时间：</span>
-                            {task.deadline}
-                          </div>
-                          {task.rectification_desc && (
-                            <div>
-                              <span style={{ color: "#999" }}>整改说明：</span>
-                              {task.rectification_desc}
-                            </div>
-                          )}
-                          {task.evidence && (
-                            <div>
-                              <span style={{ color: "#999" }}>佐证材料：</span>
-                              {task.evidence}
-                            </div>
-                          )}
-                          {task.review_comment && (
-                            <div>
-                              <span style={{ color: "#999" }}>复查意见：</span>
-                              {task.review_comment}
-                            </div>
-                          )}
-                        </Space>
-                      }
-                    />
-                    <div style={{ marginTop: 12 }}>
-                      <Space>
-                        {(task.status === "pending" ||
-                          task.status === "rejected") && (
-                          <Button
+              renderItem={(task) => {
+                const signoff = getSignoffProgress(task);
+                return (
+                  <List.Item key={task.id}>
+                    <Card size="small">
+                      <List.Item.Meta
+                        title={
+                          <Space wrap>
+                            <span style={{ fontWeight: 500 }}>
+                              {task.title}
+                            </span>
+                            <Tag color={getStatusColor(task.status)}>
+                              {getStatusText(task.status)}
+                            </Tag>
+                            {task.credit_level_when_created && (
+                              <Tag
+                                color={
+                                  task.credit_level_when_created === "green"
+                                    ? "success"
+                                    : task.credit_level_when_created ===
+                                        "yellow"
+                                      ? "warning"
+                                      : "error"
+                                }
+                              >
+                                <TrophyOutlined style={{ marginRight: 4 }} />
+                                创建时：
+                                {getLevelLabel(task.credit_level_when_created)}
+                              </Tag>
+                            )}
+                            {task.review_signoff_required && (
+                              <Tooltip title="需要双人会签复查通过">
+                                <Tag color="red">
+                                  <CheckCircleOutlined
+                                    style={{ marginRight: 4 }}
+                                  />
+                                  双人会签
+                                  {signoff && (
+                                    <span style={{ marginLeft: 4 }}>
+                                      ({signoff.signed}/{signoff.total})
+                                    </span>
+                                  )}
+                                </Tag>
+                              </Tooltip>
+                            )}
+                            {task.deadline_adjusted_days < 0 && (
+                              <Tooltip
+                                title={`截止时间缩短 ${Math.abs(
+                                  task.deadline_adjusted_days,
+                                )} 天`}
+                              >
+                                <Tag color="orange">
+                                  <ClockCircleOutlined
+                                    style={{ marginRight: 4 }}
+                                  />
+                                  截止缩短{" "}
+                                  {Math.abs(task.deadline_adjusted_days)}天
+                                </Tag>
+                              </Tooltip>
+                            )}
+                          </Space>
+                        }
+                        description={
+                          <Space
+                            direction="vertical"
                             size="small"
-                            onClick={() => openSubmitModal(task)}
+                            style={{ width: "100%" }}
                           >
-                            提交整改
-                          </Button>
-                        )}
-                        {task.status === "submitted" && (
-                          <>
+                            <div>
+                              <span style={{ color: "#999" }}>整改项：</span>
+                              <ul style={{ margin: "4px 0 0 20px" }}>
+                                {task.items?.map((item, idx) => (
+                                  <li key={idx}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div>
+                              <span style={{ color: "#999" }}>对接人：</span>
+                              {task.assignee_name || "-"}
+                            </div>
+                            <div>
+                              <span style={{ color: "#999" }}>截止时间：</span>
+                              {task.deadline}
+                            </div>
+                            {signoff && (
+                              <div
+                                style={{
+                                  padding: "8px 12px",
+                                  background: "#fafafa",
+                                  borderRadius: 4,
+                                }}
+                              >
+                                <div
+                                  style={{ fontWeight: 500, marginBottom: 8 }}
+                                >
+                                  会签进度：{signoff.signed}/{signoff.total}
+                                </div>
+                                <Progress
+                                  percent={
+                                    (signoff.signed / signoff.total) * 100
+                                  }
+                                  size="small"
+                                  status={
+                                    signoff.signed === 2
+                                      ? "success"
+                                      : signoff.signed === 1
+                                        ? "active"
+                                        : "exception"
+                                  }
+                                />
+                                <Space
+                                  size="large"
+                                  style={{ marginTop: 8, fontSize: 12 }}
+                                >
+                                  <span>
+                                    第一位复查人：
+                                    {task.reviewer1_name || (
+                                      <span style={{ color: "#999" }}>
+                                        等待签审
+                                      </span>
+                                    )}
+                                  </span>
+                                  <span>
+                                    第二位复查人：
+                                    {task.reviewer2_name || (
+                                      <span style={{ color: "#999" }}>
+                                        等待签审
+                                      </span>
+                                    )}
+                                  </span>
+                                </Space>
+                                {task.reviewer1_comment && (
+                                  <div
+                                    style={{
+                                      marginTop: 8,
+                                      fontSize: 12,
+                                      color: "#666",
+                                    }}
+                                  >
+                                    第一位意见：{task.reviewer1_comment}
+                                  </div>
+                                )}
+                                {task.reviewer2_comment && (
+                                  <div
+                                    style={{
+                                      marginTop: 4,
+                                      fontSize: 12,
+                                      color: "#666",
+                                    }}
+                                  >
+                                    第二位意见：{task.reviewer2_comment}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            {task.rectification_desc && (
+                              <div>
+                                <span style={{ color: "#999" }}>
+                                  整改说明：
+                                </span>
+                                {task.rectification_desc}
+                              </div>
+                            )}
+                            {task.evidence && (
+                              <div>
+                                <span style={{ color: "#999" }}>
+                                  佐证材料：
+                                </span>
+                                {task.evidence}
+                              </div>
+                            )}
+                            {task.review_comment && (
+                              <div>
+                                <span style={{ color: "#999" }}>
+                                  复查意见：
+                                </span>
+                                {task.review_comment}
+                              </div>
+                            )}
+                          </Space>
+                        }
+                      />
+                      <div style={{ marginTop: 12 }}>
+                        <Space>
+                          {(task.status === "pending" ||
+                            task.status === "rejected") && (
                             <Button
                               size="small"
-                              type="primary"
-                              icon={<CheckCircleOutlined />}
-                              onClick={() => {
-                                setReviewResult("passed");
-                                openReviewModal(task);
-                              }}
+                              onClick={() => openSubmitModal(task)}
                             >
-                              通过
+                              提交整改
                             </Button>
-                            <Button
-                              size="small"
-                              danger
-                              icon={<CloseCircleOutlined />}
-                              onClick={() => {
-                                setReviewResult("rejected");
-                                openReviewModal(task);
-                              }}
-                            >
-                              打回
-                            </Button>
-                          </>
-                        )}
-                      </Space>
-                    </div>
-                  </Card>
-                </List.Item>
-              )}
+                          )}
+                          {task.status === "submitted" && (
+                            <>
+                              <Button
+                                size="small"
+                                type="primary"
+                                icon={<CheckCircleOutlined />}
+                                onClick={() => {
+                                  setReviewResult("passed");
+                                  openReviewModal(task);
+                                }}
+                              >
+                                {signoff && signoff.signed >= 1
+                                  ? signoff.signed === 1
+                                    ? "会签通过（第二人）"
+                                    : "通过"
+                                  : "通过"}
+                              </Button>
+                              <Button
+                                size="small"
+                                danger
+                                icon={<CloseCircleOutlined />}
+                                onClick={() => {
+                                  setReviewResult("rejected");
+                                  openReviewModal(task);
+                                }}
+                              >
+                                打回
+                              </Button>
+                            </>
+                          )}
+                        </Space>
+                      </div>
+                    </Card>
+                  </List.Item>
+                );
+              }}
             />
           </TabPane>
 
@@ -410,8 +580,102 @@ const AppDetail = () => {
         open={createModalVisible}
         onOk={handleCreateTask}
         onCancel={() => setCreateModalVisible(false)}
-        width={600}
+        width={650}
       >
+        {vendorCreditInfo && (
+          <Card
+            size="small"
+            style={{
+              marginBottom: 16,
+              background:
+                vendorCreditInfo.level === "green"
+                  ? "#f6ffed"
+                  : vendorCreditInfo.level === "yellow"
+                    ? "#fffbe6"
+                    : "#fff1f0",
+              borderColor:
+                vendorCreditInfo.level === "green"
+                  ? "#52c41a"
+                  : vendorCreditInfo.level === "yellow"
+                    ? "#faad14"
+                    : "#f5222d",
+            }}
+          >
+            <Space direction="vertical" size={8} style={{ width: "100%" }}>
+              <Space>
+                <span style={{ fontWeight: 500 }}>厂商：</span>
+                <span>{vendorCreditInfo.vendor}</span>
+                <Tag
+                  color={
+                    vendorCreditInfo.level === "green"
+                      ? "success"
+                      : vendorCreditInfo.level === "yellow"
+                        ? "warning"
+                        : "error"
+                  }
+                >
+                  {vendorCreditInfo.level_label}
+                </Tag>
+                <span>
+                  信用分：
+                  <span
+                    style={{
+                      fontWeight: 600,
+                      color:
+                        vendorCreditInfo.level === "green"
+                          ? "#52c41a"
+                          : vendorCreditInfo.level === "yellow"
+                            ? "#faad14"
+                            : "#f5222d",
+                    }}
+                  >
+                    {vendorCreditInfo.score}
+                  </span>
+                </span>
+              </Space>
+              <div
+                style={{
+                  padding: "8px 12px",
+                  background: "rgba(255,255,255,0.8)",
+                  borderRadius: 4,
+                }}
+              >
+                <div style={{ fontWeight: 500, marginBottom: 4 }}>
+                  管控规则：
+                </div>
+                <Space direction="vertical" size={2} style={{ fontSize: 12 }}>
+                  <div>
+                    <ClockCircleOutlined style={{ color: "#faad14" }} />{" "}
+                    截止时间：
+                    {vendorCreditInfo.control_rules?.deadlineShortenDays > 0 ? (
+                      <span style={{ color: "#f5222d" }}>
+                        将自动缩短{" "}
+                        {vendorCreditInfo.control_rules.deadlineShortenDays} 天
+                      </span>
+                    ) : (
+                      <span style={{ color: "#52c41a" }}>按常规设置</span>
+                    )}
+                  </div>
+                  <div>
+                    <CheckCircleOutlined
+                      style={{
+                        color: vendorCreditInfo.control_rules?.signoffRequired
+                          ? "#f5222d"
+                          : "#52c41a",
+                      }}
+                    />{" "}
+                    复查要求：
+                    {vendorCreditInfo.control_rules?.signoffRequired ? (
+                      <span style={{ color: "#f5222d" }}>需双人会签通过</span>
+                    ) : (
+                      <span style={{ color: "#52c41a" }}>单人复查即可通过</span>
+                    )}
+                  </div>
+                </Space>
+              </div>
+            </Space>
+          </Card>
+        )}
         <Form form={createForm} layout="vertical">
           <Form.Item
             name="title"
@@ -472,14 +736,72 @@ const AppDetail = () => {
       </Modal>
 
       <Modal
-        title={reviewResult === "passed" ? "复查通过" : "复查打回"}
+        title={
+          selectedTask?.review_signoff_required
+            ? reviewResult === "passed"
+              ? `会签复查通过（${
+                  selectedTask.reviewer1_id ? "第二位" : "第一位"
+                }复查人）`
+              : `会签复查打回`
+            : reviewResult === "passed"
+              ? "复查通过"
+              : "复查打回"
+        }
         open={reviewModalVisible}
         onOk={handleReviewTask}
         onCancel={() => setReviewModalVisible(false)}
         okText={reviewResult === "passed" ? "确认通过" : "确认打回"}
         okButtonProps={{ danger: reviewResult === "rejected" }}
-        width={600}
+        width={650}
       >
+        {selectedTask?.review_signoff_required && (
+          <Alert
+            message="双人会签复查"
+            description={
+              <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <div>
+                  当前进度：
+                  {selectedTask.reviewer1_id ? 1 : 0}/2 人已签审
+                </div>
+                <div>
+                  第一位复查人：
+                  {selectedTask.reviewer1_name || (
+                    <span style={{ color: "#faad14" }}>等待签审</span>
+                  )}
+                  {selectedTask.reviewer1_id && (
+                    <span style={{ color: "#52c41a", marginLeft: 8 }}>
+                      ✓ 已签审
+                    </span>
+                  )}
+                </div>
+                <div>
+                  第二位复查人：
+                  {selectedTask.reviewer2_name || (
+                    <span style={{ color: "#faad14" }}>等待签审</span>
+                  )}
+                  {selectedTask.reviewer2_id && (
+                    <span style={{ color: "#52c41a", marginLeft: 8 }}>
+                      ✓ 已签审
+                    </span>
+                  )}
+                </div>
+                {!selectedTask.reviewer1_id && (
+                  <div style={{ color: "#1890ff", fontSize: 12 }}>
+                    您将作为第一位复查人签审，签审后还需第二位复查人会签通过。
+                  </div>
+                )}
+                {selectedTask.reviewer1_id && !selectedTask.reviewer2_id && (
+                  <div style={{ color: "#1890ff", fontSize: 12 }}>
+                    您将作为第二位复查人会签，签审后任务正式生效。
+                  </div>
+                )}
+              </Space>
+            }
+            type="info"
+            showIcon
+            style={{ marginBottom: 16 }}
+          />
+        )}
         <Form form={reviewForm} layout="vertical">
           <Form.Item
             name="review_comment"

@@ -6,6 +6,9 @@ import {
   AppstoreOutlined,
   UnorderedListOutlined,
   BarChartOutlined,
+  PlusSquareOutlined,
+  TeamOutlined,
+  TrophyOutlined,
 } from "@ant-design/icons";
 
 const { Header, Content, Footer, Sider } = Layout;
@@ -20,13 +23,47 @@ const AppLayout = ({ children }) => {
   const menuItems = [
     { key: "/", icon: <DashboardOutlined />, label: "工作台" },
     { key: "/apps", icon: <AppstoreOutlined />, label: "应用管理" },
-    { key: "/tasks", icon: <UnorderedListOutlined />, label: "整改任务" },
+    {
+      key: "tasks-group",
+      icon: <UnorderedListOutlined />,
+      label: "整改任务",
+      children: [
+        { key: "/tasks", label: "全部任务" },
+        {
+          key: "/tasks/batch",
+          label: "批量创建任务",
+          icon: <PlusSquareOutlined />,
+        },
+      ],
+    },
+    {
+      key: "/credit",
+      icon: <TrophyOutlined />,
+      label: "厂商信用",
+    },
+    {
+      key: "/vendor-workbench",
+      icon: <TeamOutlined />,
+      label: "对接人工作台",
+    },
     { key: "/stats", icon: <BarChartOutlined />, label: "数据统计" },
   ];
 
   const getSelectedKey = () => {
     if (location.pathname.startsWith("/apps/")) return "/apps";
+    if (location.pathname.startsWith("/tasks/")) return "/tasks/batch";
+    if (location.pathname.startsWith("/credit/")) return "/credit";
     return location.pathname;
+  };
+
+  const getOpenKeys = () => {
+    if (
+      location.pathname.startsWith("/tasks") ||
+      location.pathname === "/tasks"
+    ) {
+      return ["tasks-group"];
+    }
+    return [];
   };
 
   return (
@@ -37,6 +74,7 @@ const AppLayout = ({ children }) => {
           theme="dark"
           mode="inline"
           selectedKeys={[getSelectedKey()]}
+          defaultOpenKeys={getOpenKeys()}
           items={menuItems}
           onClick={({ key }) => navigate(key)}
         />
