@@ -371,62 +371,7 @@ app.put("/api/apps/:id/status", (req, res) => {
 
 app.post("/api/apps/:id/recalc-status", (req, res) => {
   const appId = req.params.id;
-
-  const taskStats = db
-    .prepare(
-      `
-    SELECT
-      COUNT(*) as total,
-      SUM(CASE WHEN status IN ('pending', 'submitted', 'rejected') THEN 1 ELSE 0 END) as active_tasks,
-      SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) as passed_tasks
-    FROM rectification_tasks
-    WHERE app_id = ?
-  `,
-    )
-    .get(appId);
-
-  let newStatus = "normal";
-  if (taskStats.total > 0) {
-    if (taskStats.active_tasks > 0) {
-      const violationStats = db
-        .prepare(
-          `
-        SELECT
-          SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) as critical_count,
-          SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END) as high_count
-        FROM violations v
-        WHERE v.app_id = ? AND v.status = 'open'
-      `,
-        )
-        .get(appId);
-
-      if (violationStats.critical_count > 0) {
-        newStatus = "offline";
-      } else if (violationStats.high_count >= 2) {
-        newStatus = "restricted";
-      } else {
-        newStatus = "rectifying";
-      }
-    } else if (taskStats.passed_tasks > 0) {
-      const openViolations = db
-        .prepare(
-          `
-        SELECT COUNT(*) as count FROM violations
-        WHERE app_id = ? AND status = 'open'
-      `,
-        )
-        .get(appId).count;
-      newStatus = openViolations > 0 ? "rectifying" : "normal";
-    }
-  }
-
-  db.prepare(
-    `
-    UPDATE apps SET status = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ?
-  `,
-  ).run(newStatus, appId);
-
+  const newStatus = recalcAppStatus(appId);
   res.json({ status: newStatus });
 });
 
@@ -637,6 +582,8 @@ app.post("/api/tasks", (req, res) => {
   `,
   ).run(app_id);
 
+  recalcAppStatus(app_id);
+
   const task = db
     .prepare("SELECT * FROM rectification_tasks WHERE id = ?")
     .get(result.lastInsertRowid);
@@ -686,6 +633,11 @@ app.put("/api/tasks/:id/submit", (req, res) => {
     WHERE id = (SELECT app_id FROM rectification_tasks WHERE id = ?)
   `,
   ).run(req.params.id);
+
+  const taskAppId = db
+    .prepare("SELECT app_id FROM rectification_tasks WHERE id = ?")
+    .get(req.params.id).app_id;
+  recalcAppStatus(taskAppId);
 
   const updatedTask = db
     .prepare(
@@ -895,6 +847,8 @@ app.put("/api/tasks/:id/review", (req, res) => {
   `,
   ).run(taskInfo.app_id);
 
+  recalcAppStatus(taskInfo.app_id);
+
   const updatedTask = db
     .prepare(
       `
@@ -979,13 +933,13 @@ app.get("/api/stats/by-violation-type", (req, res) => {
     .prepare(
       `
     SELECT
-      v.type as violation_type,
-      COUNT(*) as total_count,
+      COALESCE(v.type, '未分类') as violation_type,
+      COUNT(t.id) as total_count,
       SUM(CASE WHEN t.status = 'passed' THEN 1 ELSE 0 END) as passed_count,
       SUM(CASE WHEN t.status != 'passed' THEN 1 ELSE 0 END) as active_count
-    FROM violations v
-    LEFT JOIN rectification_tasks t ON v.id = t.violation_id
-    GROUP BY v.type
+    FROM rectification_tasks t
+    LEFT JOIN violations v ON t.violation_id = v.id
+    GROUP BY violation_type
     ORDER BY total_count DESC
   `,
     )
@@ -1151,6 +1105,7 @@ app.post("/api/tasks/batch", (req, res) => {
         adjustedDays,
       });
       updateAppStmt.run(appId);
+      recalcAppStatus(appId);
     }
     return { createdIds, creditInfos };
   });
@@ -1320,6 +1275,7 @@ app.put("/api/tasks/batch-submit", (req, res) => {
     const appIds = [...new Set(validTasks.map((t) => t.app_id))];
     for (const appId of appIds) {
       updateAppStmt.run(appId);
+      recalcAppStatus(appId);
     }
   });
 
