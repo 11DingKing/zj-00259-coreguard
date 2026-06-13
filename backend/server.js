@@ -192,6 +192,48 @@ app.get("/api/apps", (req, res) => {
   });
 });
 
+app.post("/api/apps", (req, res) => {
+  const { name, package_name, vendor, category, version, description } =
+    req.body;
+
+  if (!name || !package_name || !vendor || !category) {
+    return res
+      .status(400)
+      .json({ error: "缺少必要参数（name, package_name, vendor, category）" });
+  }
+
+  const existing = db
+    .prepare("SELECT id FROM apps WHERE package_name = ?")
+    .get(package_name);
+  if (existing) {
+    return res.status(400).json({ error: "包名已存在" });
+  }
+
+  const result = db
+    .prepare(
+      `
+    INSERT INTO apps (name, package_name, vendor, category, version, description, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'normal')
+  `,
+    )
+    .run(
+      name,
+      package_name,
+      vendor,
+      category,
+      version || null,
+      description || null,
+    );
+
+  const app = db
+    .prepare("SELECT * FROM apps WHERE id = ?")
+    .get(result.lastInsertRowid);
+
+  ensureVendorCreditScore(vendor);
+
+  res.status(201).json(app);
+});
+
 app.get("/api/apps/vendors", (req, res) => {
   const vendors = db
     .prepare(

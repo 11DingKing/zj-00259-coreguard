@@ -1,8 +1,20 @@
 import React, { useState, useEffect } from "react";
-import { Table, Tag, Input, Select, Button, Space, Card, Progress } from "antd";
+import {
+  Table,
+  Tag,
+  Input,
+  Select,
+  Button,
+  Space,
+  Card,
+  Progress,
+  Modal,
+  Form,
+  message,
+} from "antd";
 import { SearchOutlined, PlusOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
-import { getApps, getAppVendors } from "../api";
+import { getApps, getAppVendors, createApp } from "../api";
 
 const { Search } = Input;
 const { Option } = Select;
@@ -17,6 +29,8 @@ const AppList = () => {
     total: 0,
   });
   const [vendors, setVendors] = useState([]);
+  const [addModalVisible, setAddModalVisible] = useState(false);
+  const [addForm] = Form.useForm();
   const [filters, setFilters] = useState({
     status: undefined,
     vendor: undefined,
@@ -187,6 +201,21 @@ const AppList = () => {
     setPagination((prev) => ({ ...prev, current: 1 }));
   };
 
+  const handleAddApp = async () => {
+    try {
+      const values = await addForm.validateFields();
+      await createApp(values);
+      message.success("应用创建成功");
+      setAddModalVisible(false);
+      addForm.resetFields();
+      loadApps();
+    } catch (err) {
+      if (err.errorFields) return;
+      console.error("创建应用失败", err);
+      message.error(err.response?.data?.error || "创建应用失败");
+    }
+  };
+
   return (
     <div>
       <Card style={{ marginBottom: 16 }}>
@@ -222,7 +251,11 @@ const AppList = () => {
               </Option>
             ))}
           </Select>
-          <Button type="primary" icon={<PlusOutlined />}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setAddModalVisible(true)}
+          >
             新增应用
           </Button>
         </Space>
@@ -242,6 +275,70 @@ const AppList = () => {
           onChange={handleTableChange}
         />
       </Card>
+
+      <Modal
+        title="新增应用"
+        open={addModalVisible}
+        onOk={handleAddApp}
+        onCancel={() => {
+          setAddModalVisible(false);
+          addForm.resetFields();
+        }}
+        okText="创建"
+        width={560}
+      >
+        <Form form={addForm} layout="vertical">
+          <Form.Item
+            name="name"
+            label="应用名称"
+            rules={[{ required: true, message: "请输入应用名称" }]}
+          >
+            <Input placeholder="请输入应用名称" />
+          </Form.Item>
+          <Form.Item
+            name="package_name"
+            label="包名"
+            rules={[{ required: true, message: "请输入包名" }]}
+          >
+            <Input placeholder="例如：com.example.app" />
+          </Form.Item>
+          <Form.Item
+            name="vendor"
+            label="厂商"
+            rules={[{ required: true, message: "请输入厂商名称" }]}
+          >
+            <Select placeholder="请选择或输入厂商" showSearch allowClear>
+              {vendors.map((v) => (
+                <Option key={v} value={v}>
+                  {v}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+          <Form.Item
+            name="category"
+            label="分类"
+            rules={[{ required: true, message: "请选择分类" }]}
+          >
+            <Select placeholder="请选择分类">
+              <Option value="视频娱乐">视频娱乐</Option>
+              <Option value="工具软件">工具软件</Option>
+              <Option value="阅读教育">阅读教育</Option>
+              <Option value="摄影图像">摄影图像</Option>
+              <Option value="电商购物">电商购物</Option>
+              <Option value="音频娱乐">音频娱乐</Option>
+              <Option value="社交通讯">社交通讯</Option>
+              <Option value="生活服务">生活服务</Option>
+            </Select>
+          </Form.Item>
+          <Form.Item name="version" label="版本号">
+            <Input placeholder="例如：1.0.0" />
+          </Form.Item>
+          <Form.Item name="description" label="应用描述">
+            <Input.TextArea rows={3} placeholder="请输入应用描述" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };

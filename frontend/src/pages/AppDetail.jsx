@@ -37,6 +37,7 @@ import {
   reviewTask,
   getUsers,
   getVendorCreditLevel,
+  updateAppStatus,
 } from "../api";
 
 const { TextArea } = Input;
@@ -53,6 +54,7 @@ const AppDetail = () => {
   const [reviewModalVisible, setReviewModalVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [vendorUsers, setVendorUsers] = useState([]);
+  const [governanceUsers, setGovernanceUsers] = useState([]);
   const [vendorCreditInfo, setVendorCreditInfo] = useState(null);
   const [createForm] = Form.useForm();
   const [submitForm] = Form.useForm();
@@ -79,8 +81,15 @@ const AppDetail = () => {
 
   const loadVendorUsers = async () => {
     try {
-      const users = await getUsers({ role: "vendor" });
-      setVendorUsers(users);
+      const [vendors, governances] = await Promise.all([
+        getUsers({ role: "vendor" }),
+        getUsers({ role: "governance" }),
+      ]);
+      setVendorUsers(vendors);
+      setGovernanceUsers(governances);
+      if (governances.length > 0) {
+        createForm.setFieldsValue({ assigner_id: governances[0].id });
+      }
     } catch (err) {
       console.error("加载用户列表失败", err);
     }
@@ -150,7 +159,7 @@ const AppDetail = () => {
         items: items,
         deadline: values.deadline.format("YYYY-MM-DD HH:mm:ss"),
         assignee_id: values.assignee_id,
-        assigner_id: 1,
+        assigner_id: values.assigner_id,
       });
       message.success("整改任务创建成功");
       setCreateModalVisible(false);
@@ -188,7 +197,7 @@ const AppDetail = () => {
       const result = await reviewTask(selectedTask.id, {
         status: reviewResult,
         review_comment: values.review_comment,
-        reviewer_id: 1,
+        reviewer_id: values.reviewer_id,
       });
       if (result.signoff_status === "first_review_done") {
         message.info(
@@ -250,6 +259,17 @@ const AppDetail = () => {
     setCreateModalVisible(true);
   };
 
+  const handleStatusChange = async (newStatus) => {
+    try {
+      await updateAppStatus(id, newStatus);
+      message.success("状态更新成功");
+      loadAppDetail();
+    } catch (err) {
+      console.error("更新状态失败", err);
+      message.error("更新状态失败");
+    }
+  };
+
   const getProgress = () => {
     if (!app?.tasks?.length) return 0;
     const passed = app.tasks.filter((t) => t.status === "passed").length;
@@ -267,9 +287,24 @@ const AppDetail = () => {
           返回列表
         </Button>
         <h2 style={{ margin: 0 }}>{app.name}</h2>
-        <Tag color={getStatusColor(app.status)} style={{ fontSize: 14 }}>
-          {getStatusText(app.status)}
-        </Tag>
+        <Select
+          value={app.status}
+          onChange={handleStatusChange}
+          style={{ width: 140 }}
+        >
+          <Option value="normal">
+            <Tag color="green">正常</Tag>
+          </Option>
+          <Option value="rectifying">
+            <Tag color="gold">整改中</Tag>
+          </Option>
+          <Option value="restricted">
+            <Tag color="orange">限制推荐</Tag>
+          </Option>
+          <Option value="offline">
+            <Tag color="red">暂时下架</Tag>
+          </Option>
+        </Select>
       </Space>
 
       <Card style={{ marginBottom: 16 }}>
@@ -711,6 +746,19 @@ const AppDetail = () => {
               ))}
             </Select>
           </Form.Item>
+          <Form.Item
+            name="assigner_id"
+            label="派发人"
+            rules={[{ required: true, message: "请选择派发人" }]}
+          >
+            <Select placeholder="请选择派发人">
+              {governanceUsers.map((u) => (
+                <Option key={u.id} value={u.id}>
+                  {u.name}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
         </Form>
       </Modal>
 
@@ -803,6 +851,19 @@ const AppDetail = () => {
           />
         )}
         <Form form={reviewForm} layout="vertical">
+          <Form.Item
+            name="reviewer_id"
+            label="复查人"
+            rules={[{ required: true, message: "请选择复查人" }]}
+          >
+            <Select placeholder="请选择复查人">
+              {governanceUsers.map((u) => (
+                <Option key={u.id} value={u.id}>
+                  {u.name}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
           <Form.Item
             name="review_comment"
             label="复查意见"

@@ -11,6 +11,8 @@ export const getAppDetail = (id) =>
   api.get(`/apps/${id}`).then((res) => res.data);
 export const updateAppStatus = (id, status) =>
   api.put(`/apps/${id}/status`, { status }).then((res) => res.data);
+export const createApp = (data) =>
+  api.post("/apps", data).then((res) => res.data);
 export const getAppVendors = () =>
   api.get("/apps/vendors").then((res) => res.data);
 
