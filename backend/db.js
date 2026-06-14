@@ -7,7 +7,8 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const dbPath = path.join(dataDir, "coreguard.db");
+const dbName = process.env.DB_NAME || "coreguard.db";
+const dbPath = path.join(dataDir, dbName);
 const db = new Database(dbPath);
 
 db.pragma("journal_mode = WAL");

@@ -1646,6 +1646,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "服务器内部错误" });
 });
 
-app.listen(PORT, () => {
-  console.log(`CoreGuard API server running on http://localhost:${PORT}`);
-});
+if (process.env.NODE_ENV !== "test") {
+  app.listen(PORT, () => {
+    console.log(`CoreGuard API server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

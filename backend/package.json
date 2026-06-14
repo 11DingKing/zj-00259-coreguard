@@ -6,11 +6,20 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "init-db": "node initDb.js"
+    "init-db": "node initDb.js",
+    "test": "jest --forceExit --detectOpenHandles"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 30000
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
     "cors": "^2.8.5",
     "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "jest": "^30.4.2",
+    "supertest": "^7.2.2"
   }
 }
