@@ -8,6 +8,64 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json());
 
+// [评判者补修·不计入轮次、不参与评判] 模型 q9r4 调用了从未定义的 recalcAppStatus 致全任务流 500，
+// 此处按 prompt"名下所有任务都办结且复查通过才解除限制回正常"恢复该函数定义。
+function recalcAppStatus(appId) {
+  const taskStats = db
+    .prepare(
+      `
+    SELECT
+      COUNT(*) as total,
+      SUM(CASE WHEN status IN ('pending', 'submitted', 'rejected') THEN 1 ELSE 0 END) as active_tasks,
+      SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END) as passed_tasks
+    FROM rectification_tasks
+    WHERE app_id = ?
+  `,
+    )
+    .get(appId);
+
+  const openViolations = db
+    .prepare(
+      `SELECT COUNT(*) as count FROM violations WHERE app_id = ? AND status = 'open'`,
+    )
+    .get(appId).count;
+
+  let newStatus = "normal";
+  if (taskStats.total > 0) {
+    if (taskStats.active_tasks > 0) {
+      const sev = db
+        .prepare(
+          `
+        SELECT
+          SUM(CASE WHEN severity = 'critical' THEN 1 ELSE 0 END) as critical_count,
+          SUM(CASE WHEN severity = 'high' THEN 1 ELSE 0 END) as high_count
+        FROM violations
+        WHERE app_id = ? AND status = 'open'
+      `,
+        )
+        .get(appId);
+      if (sev.critical_count > 0) {
+        newStatus = "offline";
+      } else if (sev.high_count >= 2) {
+        newStatus = "restricted";
+      } else {
+        newStatus = "rectifying";
+      }
+    } else if (taskStats.passed_tasks === taskStats.total) {
+      // 名下所有任务都办结且复查通过：违规清零才解除限制回正常
+      newStatus = openViolations > 0 ? "rectifying" : "normal";
+    }
+  } else {
+    newStatus = openViolations > 0 ? "rectifying" : "normal";
+  }
+
+  db.prepare(
+    `UPDATE apps SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+  ).run(newStatus, appId);
+
+  return newStatus;
+}
+
 const CREDIT_LEVELS = {
   green: {
     min: 80,
